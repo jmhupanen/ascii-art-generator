@@ -1,11 +1,20 @@
 import { CHARSETS } from './charsets.js';
 
+export const gifQualities = [
+  { label: 'Small', scale: 0.5, colors: 16, shades: 8 },
+  { label: 'Balanced', scale: 0.75, colors: 64, shades: 16 },
+  { label: 'Full', scale: 1, colors: 256, shades: 256 }
+];
+
 export const defaults = Object.freeze({
   width: 100,
   charset: 'standard',
   customCharset: CHARSETS.standard,
   contrast: 1,
   brightness: 0,
+  dither: false,
+  pngScale: 1,
+  gifQuality: 1,
   invert: false,
   color: false,
   foreground: '#e4e7f5',
@@ -31,7 +40,11 @@ export function loadSettings() {
       settings.customCharset = customCharset;
       if (charset === 'custom') settings.charset = charset;
     }
-    for (const key of ['invert', 'color', 'compare']) {
+    if (Number.isInteger(saved.gifQuality) && gifQualities[saved.gifQuality]) {
+      settings.gifQuality = saved.gifQuality;
+    }
+    if ([1, 2, 4].includes(saved.pngScale)) settings.pngScale = saved.pngScale;
+    for (const key of ['dither', 'invert', 'color', 'compare']) {
       if (typeof saved[key] === 'boolean') settings[key] = saved[key];
     }
     for (const key of ['foreground', 'background']) {

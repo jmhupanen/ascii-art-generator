@@ -37,18 +37,31 @@ export function scaleAsciiOutput(output, grid) {
   output.style.fontSize = `${finalFontSize}px`;
 }
 
-export function drawGrid(canvas, grid, padding = 0) {
-  const fontSize = 10;
-  const charWidth = fontSize * 0.6;
-  const lineHeight = fontSize * 1.2;
+const fontFamily = '"JetBrains Mono", "Courier New", monospace';
 
-  canvas.width = Math.ceil(grid.width * charWidth) + padding * 2;
-  canvas.height = Math.ceil(grid.height * lineHeight) + padding * 2;
+export function gridLayout(grid, padding, scale = 1) {
+  const fontSize = 10 * scale;
+  const charWidth = 6 * scale;
+  const lineHeight = 12 * scale;
+  return {
+    fontSize, charWidth, lineHeight,
+    width: grid.width * charWidth + padding * 2,
+    height: grid.height * lineHeight + padding * 2
+  };
+}
+
+export function drawGrid(canvas, grid, padding = 0, scale = 1) {
+  const { width, height, fontSize, charWidth, lineHeight } = gridLayout(grid, padding, scale);
+  if (width > 16384 || height > 16384 || width * height > 16_777_216) {
+    throw new RangeError('PNG too large. Reduce PNG scale or width, or use SVG.');
+  }
+  canvas.width = width;
+  canvas.height = height;
 
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = grid.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.font = `${fontSize}px "JetBrains Mono", "Courier New", monospace`;
+  ctx.font = `${fontSize}px ${fontFamily}`;
   ctx.textBaseline = 'top';
 
   ctx.fillStyle = grid.foreground;

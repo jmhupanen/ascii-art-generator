@@ -120,6 +120,29 @@
               </label>
             </div>
 
+            <label class="control-group checkbox-label">
+              <input type="checkbox" id="ditherCheckbox" class="checkbox" />
+              Floyd–Steinberg dithering
+            </label>
+            <div class="control-group">
+              <label class="control-label" for="pngScale">PNG scale</label>
+              <select id="pngScale" class="select">
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select>
+            </div>
+
+            <div class="control-group" id="gifQualityGroup" hidden>
+              <label for="gifQuality" class="control-label">
+                <span>GIF quality</span>
+                <span class="control-value" id="gifQualityValue"></span>
+              </label>
+              <input type="range" id="gifQuality" min="0" max="2" value="1" class="slider"
+                aria-describedby="gifQualityHint" />
+              <small id="gifQualityHint"></small>
+            </div>
+
             <div class="button-group">
               <button id="copyBtn" class="btn btn-primary">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -144,6 +167,15 @@
                 </svg>
                 PNG
               </button>
+              <button id="downloadSvgBtn" class="btn btn-secondary">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M5 19C5 7 19 17 19 5"></path>
+                  <rect x="3" y="17" width="4" height="4"></rect>
+                  <rect x="17" y="3" width="4" height="4"></rect>
+                </svg>
+                SVG
+              </button>
+              <button id="downloadGifBtn" class="btn btn-secondary" hidden>Export GIF</button>
             </div>
           </div>
         </section>
@@ -153,6 +185,7 @@
           <div class="output-card" id="outputCard">
             <div class="output-header">
               <h3 class="output-title">ASCII Art Output</h3>
+              <button class="btn-change" id="gifBtn" hidden>Play GIF</button>
               <button class="btn-change" id="compareBtn" aria-pressed="false" disabled>Compare</button>
               <button class="btn-change" id="fullscreenBtn" disabled>Fullscreen</button>
               <span class="output-badge" id="outputBadge" role="status" aria-atomic="true">Ready</span>

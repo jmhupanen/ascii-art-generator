@@ -13,7 +13,7 @@ Transform your images into stunning ASCII art with real-time preview and customi
   - Contrast control
   - Color mode and character density inversion
   - Dynamic auto-scaling to fit viewport
-- **📋 Export Options**: Copy plain text or download a TXT or PNG file
+- **📋 Export Options**: Copy plain text or download TXT, PNG, SVG or animated GIF files
 - **📱 Responsive Design**: Works on mobile, tablet, and desktop
 - **🌙 Modern UI**: Dark theme with glassmorphism effects and smooth animations
 
@@ -53,10 +53,30 @@ npm run preview
    - Select character set for different styles
    - Modify contrast for clarity
    - Toggle **Invert** to reverse the character density mapping.
-   - Enable **Color** to draw the characters in the sampled image colors.
+   - Enable **Use image colors** to draw the characters in the sampled image colors.
+   - Try **Floyd–Steinberg dithering** with Simple or Blocks to break up bands in gradients. It spreads tone differences across neighboring characters.
 3. **Export your art**:
    - **Copy** puts plain text on the clipboard. **TXT** saves the same text without colors. Use a monospace font to keep the rows aligned.
-   - **PNG** saves an image of the generated characters with the preview background and colors. Enable **Color** before exporting to preserve the image colors.
+   - **PNG** redraws the grid at 1×, 2× or 4× with the preview colors. Reduce the scale or width if the image exceeds 16,384 pixels per side or 16,777,216 pixels overall.
+   - **SVG** saves scalable text with the same background and character colors. Glyph shapes may vary with the fonts available in the viewer.
+
+### Animated GIF preview and export
+
+Use **Play GIF** to preview one pass in browsers with ImageDecoder support. **Stop GIF** returns to the first frame. Copy, TXT, PNG and SVG capture the current frame. The original image animates independently in Compare.
+
+For GIF uploads, **Export GIF** converts the entire animation in your browser using the settings selected when export starts. It keeps the decoded frame delays and loop count. The button shows progress and lets you cancel. Both playback and export require ImageDecoder support.
+
+Use **GIF quality** to trade detail for smaller downloads. The slider changes the exported pixel dimensions and color palette while keeping the same character grid and all frames. The preview stays at full quality.
+
+| Quality | Width and height relative to 1× PNG | Max colors in color mode | Max shades in monochrome |
+| --- | --- | --- | --- |
+| Small | 50% | 16 | 8 |
+| Balanced (default) | 75% | 64 | 16 |
+| Full | 100% | 256 | 256 |
+
+If the encoded GIF exceeds 64 MiB, lower GIF quality, reduce the character width or shorten the source.
+
+Playback reads each frame's delay with a 20 ms minimum and a 100 ms fallback. Slow conversions can extend playback. Each decoded frame is released after conversion. Playback accepts files up to 64 MiB and 4 million pixels per frame. Frames are decoded sequentially without a fixed frame count limit. The first frame remains available when playback is unsupported or exceeds these limits.
 
 ## 🎯 Best Practices
 

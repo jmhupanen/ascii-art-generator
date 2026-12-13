@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHARSETS } from '../src/charsets.js';
 import { convertImage, dimensions } from '../src/converter.js';
-import { renderPreview, scaleAsciiOutput } from '../src/renderer.js';
-import { copyGrid, downloadText, downloadPng } from '../src/exporter.js';
+import { drawGrid, renderPreview, scaleAsciiOutput } from '../src/renderer.js';
+import { gridSvg, copyGrid, downloadText, downloadPng } from '../src/exporter.js';
 
 const background = 'rgb(20, 40, 60)';
 const foreground = 'rgb(228, 231, 245)';
@@ -29,6 +29,75 @@ function sample(rows, settings = {}) {
   assert.equal(canvas.height, height);
   return grid;
 }
+
+for (const charset of ['simple', 'blocks']) {
+  test(`${charset} dithering improves mean column tones on a grayscale ramp`, t => {
+    const ramp = Array.from({ length: 32 }, () =>
+      Array.from({ length: 128 }, (_, x) => gray(Math.round(x * 255 / 127))));
+    const plain = sample(ramp, { charset, color: true });
+    const dithered = sample(ramp, { charset, color: true, dither: true });
+    assert.deepEqual(dithered.colors, plain.colors);
+    const chars = CHARSETS[charset];
+    function meanError({ lines, width, height }) {
+      let sum = 0;
+      for (let x = 0; x < width; x++) {
+        const total = lines.reduce((acc, line) => acc + chars.indexOf(line[x]), 0);
+        sum += Math.abs(total / height / (chars.length - 1) - ramp[0][x][0] / 255);
+      }
+      return sum / width;
+    }
+    t.diagnostic(`Mean absolute error ${meanError(plain).toFixed(4)} → ${meanError(dithered).toFixed(4)}`);
+    assert.ok(meanError(dithered) < meanError(plain) / 2);
+  });
+}
+
+test('dithering leaves transparent cells empty and handles one custom glyph', () => {
+  const rows = [[gray(64), [0, 0, 0, 0], gray(64)]];
+  const options = { dither: true, charset: 'custom', customCharset: 'A' };
+  assert.deepEqual(sample(rows, options).lines, ['A A']);
+  assert.deepEqual(sample(rows, { ...options, customCharset: 'AB', invert: true }).lines, ['B B']);
+});
+
+test('PNG scales font, spacing and padding together and checks limits before allocation', () => {
+  const grid = { width: 2, height: 2, lines: ['AB', 'CD'], colors: ['red','blue','red','blue'] };
+  for (const scale of [1, 2, 4]) {
+    const calls = [];
+    const ctx = { fillRect() {}, fillText(...args) { calls.push(args); } };
+    const canvas = { getContext: () => ctx };
+    drawGrid(canvas, grid, 20 * scale, scale);
+    assert.equal(canvas.width, 52 * scale);
+    assert.equal(canvas.height, 64 * scale);
+    assert.ok(ctx.font.startsWith(10 * scale + 'px '));
+    assert.deepEqual(calls[3], ['D', 26 * scale, 32 * scale]);
+  }
+  const canvas = {};
+  assert.throws(() => drawGrid(canvas, { width: 60, height: 1000 }, 40, 2), /too large/);
+  assert.throws(() => drawGrid(canvas, { width: 200, height: 300 }, 80, 4), /too large/);
+  assert.deepEqual(canvas, {});
+});
+
+test('monochrome SVG positions distant glyphs like color SVG without coordinate lists', () => {
+  const grid = { width: 100, height: 1, lines: ['@' + ' '.repeat(98) + '@'], foreground, background };
+  const mono = gridSvg(grid);
+  const color = gridSvg({ ...grid, colors: Array(grid.width).fill('red') });
+  assert.ok(mono.includes('font-family="monospace"'));
+  assert.ok(mono.includes('<text x="20" y="20"><tspan x="20">@</tspan>'));
+  assert.ok(mono.includes('<tspan x="614">@</tspan></text>'));
+  assert.equal(mono, color.replaceAll(' fill="red"', ''));
+});
+
+test('SVG preserves spaces, escapes custom text and positions colored Unicode cells', () => {
+  const grid = { width: 5, height: 1, lines: [' <&> '], foreground, background };
+  const svg = gridSvg(grid);
+  assert.ok(svg.includes('xml:space="preserve"'));
+  assert.ok(svg.includes('<tspan x="20"> </tspan><tspan x="26">&lt;</tspan>'));
+  assert.ok(svg.includes('<tspan x="32">&amp;</tspan><tspan x="38">&gt;</tspan><tspan x="44"> </tspan>'));
+  assert.ok(svg.includes(`fill="${foreground}"`));
+  assert.ok(svg.includes(`fill="${background}"`));
+  const color = gridSvg({ ...grid, lines: ['🞀<&> '], colors: ['red', 'blue', 'green', 'red', 'red'] });
+  assert.ok(color.includes('<tspan x="26" fill="blue">&lt;</tspan>'));
+  assert.ok(color.includes('viewBox="0 0 70 52"'));
+});
 
 // Black, mid-gray and white at normal and low contrast, each with inversion.
 const expected = {

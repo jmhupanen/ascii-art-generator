@@ -1,10 +1,14 @@
 import './style.css'
 import { convertImage } from './converter.js';
 import { renderPreview, scaleAsciiOutput } from './renderer.js';
-import { copyGrid, downloadText, downloadPng } from './exporter.js';
-import { defaults, loadSettings, saveSettings } from './settings.js';
+import { download, copyGrid, downloadText, downloadPng, downloadSvg } from './exporter.js';
+import { defaults, gifQualities, loadSettings, saveSettings } from './settings.js';
+import { playGif } from './gif.js';
 
 // State
+let gifFile = null;
+let playback = null;
+let gifExport = null;
 let pendingUpload = null;
 let renderFrame = null;
 let currentImage = null;
@@ -29,6 +33,9 @@ const fields = {
   brightness: document.getElementById('brightnessSlider'),
   charset: document.getElementById('charsetSelect'),
   customCharset: document.getElementById('customCharset'),
+  dither: document.getElementById('ditherCheckbox'),
+  gifQuality: document.getElementById('gifQuality'),
+  pngScale: document.getElementById('pngScale'),
   invert: document.getElementById('invertCheckbox'),
   color: document.getElementById('colorCheckbox'),
   foreground: document.getElementById('foreground'),
@@ -36,10 +43,13 @@ const fields = {
 };
 const outputCard = document.getElementById('outputCard');
 const original = document.getElementById('original');
+const gifBtn = document.getElementById('gifBtn');
 const compareBtn = document.getElementById('compareBtn');
 const fullscreenBtn = document.getElementById('fullscreenBtn');
 
 const copyBtn = document.getElementById('copyBtn');
+const downloadGifBtn = document.getElementById('downloadGifBtn');
+const downloadSvgBtn = document.getElementById('downloadSvgBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const downloadPngBtn = document.getElementById('downloadPngBtn');
 
@@ -121,10 +131,19 @@ function updateControls() {
   document.getElementById('customGroup').hidden = !custom;
   document.getElementById('charsetError').hidden = !invalid;
   fields.customCharset.setAttribute('aria-invalid', String(invalid));
-  for (const button of [copyBtn, downloadBtn, downloadPngBtn]) {
+  for (const button of [copyBtn, downloadBtn, downloadPngBtn, downloadSvgBtn]) {
     button.disabled = !currentImage || invalid;
   }
 
+  const quality = gifQualities[settings.gifQuality];
+  document.getElementById('gifQualityGroup').hidden = downloadGifBtn.hidden;
+  document.getElementById('gifQualityValue').textContent = quality.label;
+  document.getElementById('gifQualityHint').textContent =
+    `${quality.scale * 100}% size · Up to ${settings.color ? quality.colors : quality.shades} colors per frame`;
+  fields.gifQuality.setAttribute('aria-valuetext', quality.label);
+  fields.gifQuality.disabled = !gifFile || !!gifExport;
+  gifBtn.disabled = !!gifExport;
+  downloadGifBtn.disabled = !gifExport && (!gifFile || invalid);
   compareBtn.setAttribute('aria-pressed', String(settings.compare));
   original.hidden = !currentImage || !settings.compare;
   outputCard.classList.toggle('comparing', !original.hidden);
@@ -134,14 +153,17 @@ for (const [key, field] of Object.entries(fields)) {
   field.addEventListener('input', () => {
     if (field.type === 'checkbox') settings[key] = field.checked;
     else if (field.type === 'range') settings[key] = field.valueAsNumber;
+    else if (key === 'pngScale') settings[key] = Number(field.value);
     else settings[key] = field.value;
     updateControls();
     saveSettings(settings);
-    scheduleRender();
+    if (key !== 'pngScale' && key !== 'gifQuality' && !playback) scheduleRender();
   });
 }
 
 document.getElementById('resetBtn').addEventListener('click', () => {
+  playback?.abort();
+  gifExport?.abort();
   settings = { ...defaults };
   saveSettings(null);
   populateFields();
@@ -186,14 +208,61 @@ downloadBtn.addEventListener('click', () => {
   showNotification('Downloaded!');
 });
 
+downloadSvgBtn.addEventListener('click', () => {
+  if (!currentGrid) return;
+  downloadSvg(currentGrid);
+  showNotification('SVG downloaded!');
+});
+
 downloadPngBtn.addEventListener('click', async () => {
   if (!currentGrid) return;
   try {
-    await downloadPng(currentGrid);
+    await downloadPng(currentGrid, settings.pngScale);
     showNotification('PNG downloaded!');
   } catch (err) {
     console.error('Failed to export PNG:', err);
-    showNotification('Failed to download PNG', 'error');
+    showNotification(err instanceof RangeError ? err.message : 'Failed to download PNG', 'error');
+  }
+});
+
+downloadGifBtn.addEventListener('click', async () => {
+  if (gifExport) {
+    gifExport.abort();
+    return;
+  }
+  if (!gifFile) return;
+  if (!currentGrid) {
+    generateAscii();
+    if (!currentGrid) return;
+  }
+  playback?.abort();
+  const file = gifFile;
+  const snapshot = { ...settings };
+  const { background, foreground } = currentGrid;
+  gifExport = new AbortController();
+  const { signal } = gifExport;
+  downloadGifBtn.textContent = 'Cancel GIF export';
+  updateControls();
+  try {
+    const { encodeGif } = await import('./gif-export.js');
+    const blob = await encodeGif(file, signal, snapshot, { background, foreground }, (done, total) => {
+      downloadGifBtn.textContent = `Cancel GIF export (${done}/${total})`;
+    });
+    signal.throwIfAborted();
+    download(blob, 'ascii-art.gif');
+    const size = blob.size < 1024 ** 2
+      ? `${Math.ceil(blob.size / 1024)} KiB`
+      : `${(blob.size / 1024 ** 2).toFixed(1)} MiB`;
+    showNotification(`GIF downloaded (${size})`);
+  } catch (error) {
+    if (!signal.aborted) {
+      console.error('Failed to export GIF:', error);
+      showNotification(error instanceof RangeError ? error.message : 'Failed to export GIF.', 'error');
+    }
+  } finally {
+    gifExport = null;
+    downloadGifBtn.textContent = 'Export GIF';
+    updateControls();
   }
 });
 
@@ -224,6 +293,10 @@ function loadImage(file) {
     original.decode().catch(() => {}).finally(() => URL.revokeObjectURL(source));
     url = null;
     release();
+    playback?.abort();
+    gifExport?.abort();
+    gifFile = file.type === 'image/gif' ? file : null;
+    downloadGifBtn.hidden = gifBtn.hidden = !gifFile || !window.ImageDecoder;
     currentImage = img;
     showImagePreview(img, file.name);
     setControlsEnabled(true);
@@ -259,7 +332,30 @@ function scheduleRender() {
   });
 }
 
-function generateAscii() {
+gifBtn.addEventListener('click', async () => {
+  if (playback) {
+    playback.abort();
+    return;
+  }
+  playback = new AbortController();
+  gifBtn.textContent = 'Stop GIF';
+  try {
+    await playGif(gifFile, playback.signal, frame => {
+      generateAscii(frame);
+      if (!currentGrid) playback.abort();
+    });
+  } catch (error) {
+    if (!playback.signal.aborted) {
+      showNotification(error instanceof RangeError ? error.message : 'GIF playback unavailable.', 'error');
+    }
+  } finally {
+    playback = null;
+    gifBtn.textContent = 'Play GIF';
+    scheduleRender();
+  }
+});
+
+function generateAscii(source = currentImage) {
   if (settings.charset === 'custom' && !settings.customCharset) {
     currentGrid = null;
     asciiOutput.textContent = '';
@@ -271,7 +367,7 @@ function generateAscii() {
   const background = getComputedStyle(asciiOutput.parentElement).backgroundColor;
   const foreground = getComputedStyle(asciiOutput).color;
   try {
-    currentGrid = convertImage(currentImage, settings, canvas, background, foreground);
+    currentGrid = convertImage(source, settings, canvas, background, foreground);
   } catch (error) {
     currentGrid = null;
     asciiOutput.textContent = '';
@@ -282,7 +378,7 @@ function generateAscii() {
   }
 
   renderPreview(asciiOutput, currentGrid);
-  if (!pendingUpload) updateBadge('Generated', 'success');
+  if (!pendingUpload && outputBadge.textContent !== 'Generated') updateBadge('Generated', 'success');
 }
 
 // Update Badge

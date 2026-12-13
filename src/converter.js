@@ -6,8 +6,8 @@ const MAX_CHARACTERS = 60_000; // Allow 3:1 portraits at the maximum width of 20
 
 export function dimensions(image, width) {
   // The upload thumbnail may be scaled by CSS.
-  const sourceWidth = image.naturalWidth ?? image.width;
-  const sourceHeight = image.naturalHeight ?? image.height;
+  const sourceWidth = image.naturalWidth ?? image.displayWidth ?? image.width;
+  const sourceHeight = image.naturalHeight ?? image.displayHeight ?? image.height;
   const height = Math.max(1, Math.floor(width * sourceHeight / sourceWidth / 2));
   if (!Number.isInteger(width) || width < 1 || !Number.isFinite(height) ||
       height > MAX_ROWS || width * height > MAX_CHARACTERS) {
@@ -40,6 +40,10 @@ export function convertImage(image, settings, canvas, background, foreground) {
   const charset = Array.from(characters);
   const pixels = samplePixels(image, width, height, canvas);
   const rgb = background.match(/\d+/g).map(Number);
+  // Border cells absorb diffusion outside the image.
+  const stride = width + 2;
+  const errors = settings.dither && charset.length > 1
+    ? new Float32Array(stride * (height + 1)) : null;
   const lines = [];
   const colors = settings.color ? [] : null;
 
@@ -56,7 +60,7 @@ export function convertImage(image, settings, canvas, background, foreground) {
         g = Math.round(g * alpha + rgb[1] * (1 - alpha));
         b = Math.round(b * alpha + rgb[2] * (1 - alpha));
       }
-      line += alpha === 0 ? ' ' : mapCharacter(r, g, b, charset, settings);
+      line += alpha === 0 ? ' ' : mapCharacter(r, g, b, charset, settings, errors, y * stride + x + 1);
       if (colors) colors.push(`rgb(${r},${g},${b})`);
     }
     lines.push(line);
@@ -65,12 +69,23 @@ export function convertImage(image, settings, canvas, background, foreground) {
   return { width, height, lines, colors, background, foreground };
 }
 
-function mapCharacter(r, g, b, charset, { contrast, invert, brightness = 0, charset: preset }) {
+function mapCharacter(r, g, b, charset, { width, contrast, invert, brightness = 0, charset: preset }, errors, i) {
   // Perceptual luminance (ITU-R BT.601)
   const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
   const adjusted = (luminance / 255 - 0.5) * contrast + 0.5 + brightness / 100;
   const level = Math.max(0, Math.min(1, adjusted));
   const intensity = invert ? 1 - level : level;
+  if (errors) {
+    const stride = width + 2;
+    const value = intensity * (charset.length - 1) + errors[i];
+    const index = Math.max(0, Math.min(charset.length - 1, Math.round(value)));
+    const error = (value - index) / 16;
+    errors[i + 1] += error * 7;
+    errors[i + stride - 1] += error * 3;
+    errors[i + stride] += error * 5;
+    errors[i + stride + 1] += error;
+    return charset[index];
+  }
   // Give every custom character a full brightness interval, including the last.
   const intervals = preset === 'custom' ? charset.length : charset.length - 1;
   return charset[Math.min(Math.floor(intensity * intervals), charset.length - 1)];
