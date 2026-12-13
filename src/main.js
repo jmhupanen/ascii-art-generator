@@ -1,6 +1,6 @@
 import './style.css'
 import { convertImage } from './converter.js';
-import { renderPreview, scaleAsciiOutput } from './renderer.js';
+import { gridSummary, renderPreview, scaleAsciiOutput } from './renderer.js';
 import { download, copyGrid, downloadText, downloadPng, downloadSvg } from './exporter.js';
 import { defaults, gifQualities, loadSettings, saveSettings } from './settings.js';
 import { playGif } from './gif.js';
@@ -12,6 +12,7 @@ let gifExport = null;
 let pendingUpload = null;
 let renderFrame = null;
 let currentImage = null;
+let sourceName = '';
 let currentGrid = null;
 let settings = loadSettings();
 
@@ -86,9 +87,12 @@ uploadZone.addEventListener('drop', (e) => {
   uploadZone.classList.remove('drag-over');
 
   const file = e.dataTransfer.files[0];
-  if (file && file.type.startsWith('image/')) {
-    loadImage(file);
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    showNotification('Unsupported file. Drop a JPG, PNG, GIF or WebP image.', 'error');
+    return;
   }
+  loadImage(file);
 });
 
 fileInput.addEventListener('change', (e) => {
@@ -204,20 +208,20 @@ copyBtn.addEventListener('click', async () => {
 
 downloadBtn.addEventListener('click', () => {
   if (!currentGrid) return;
-  downloadText(currentGrid);
+  downloadText(currentGrid, sourceName);
   showNotification('Downloaded!');
 });
 
 downloadSvgBtn.addEventListener('click', () => {
   if (!currentGrid) return;
-  downloadSvg(currentGrid);
+  downloadSvg(currentGrid, sourceName);
   showNotification('SVG downloaded!');
 });
 
 downloadPngBtn.addEventListener('click', async () => {
   if (!currentGrid) return;
   try {
-    await downloadPng(currentGrid, settings.pngScale);
+    await downloadPng(currentGrid, settings.pngScale, sourceName);
     showNotification('PNG downloaded!');
   } catch (err) {
     console.error('Failed to export PNG:', err);
@@ -249,7 +253,7 @@ downloadGifBtn.addEventListener('click', async () => {
       downloadGifBtn.textContent = `Cancel GIF export (${done}/${total})`;
     });
     signal.throwIfAborted();
-    download(blob, 'ascii-art.gif');
+    download(blob, 'gif', file.name);
     const size = blob.size < 1024 ** 2
       ? `${Math.ceil(blob.size / 1024)} KiB`
       : `${(blob.size / 1024 ** 2).toFixed(1)} MiB`;
@@ -298,7 +302,8 @@ function loadImage(file) {
     gifFile = file.type === 'image/gif' ? file : null;
     downloadGifBtn.hidden = gifBtn.hidden = !gifFile || !window.ImageDecoder;
     currentImage = img;
-    showImagePreview(img, file.name);
+    sourceName = file.name;
+    showImagePreview(img, sourceName);
     setControlsEnabled(true);
     scheduleRender();
   };
@@ -378,7 +383,10 @@ function generateAscii(source = currentImage) {
   }
 
   renderPreview(asciiOutput, currentGrid);
-  if (!pendingUpload && outputBadge.textContent !== 'Generated') updateBadge('Generated', 'success');
+  if (!pendingUpload) {
+    const summary = gridSummary(currentGrid, settings.width);
+    if (outputBadge.textContent !== summary) updateBadge(summary, 'success');
+  }
 }
 
 // Update Badge

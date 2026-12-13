@@ -5,7 +5,9 @@ export function copyGrid(grid) {
   return navigator.clipboard.writeText(gridText(grid));
 }
 
-export function download(blob, filename) {
+export function download(blob, extension, sourceName = '') {
+  const stem = sourceName.replace(/\.[^.]*$/, '').trim();
+  const filename = `${stem ? stem + '-ascii' : 'ascii-art'}.${extension}`;
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -14,16 +16,16 @@ export function download(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-export function downloadText(grid) {
-  download(new Blob([gridText(grid)], { type: 'text/plain' }), 'ascii-art.txt');
+export function downloadText(grid, sourceName) {
+  download(new Blob([gridText(grid)], { type: 'text/plain' }), 'txt', sourceName);
 }
 
-export async function downloadPng(grid, scale = 1) {
+export async function downloadPng(grid, scale = 1, sourceName) {
   const pngCanvas = document.createElement('canvas');
   drawGrid(pngCanvas, grid, 20 * scale, scale);
   const blob = await new Promise(resolve => pngCanvas.toBlob(resolve));
   if (!blob) throw new Error('PNG encoding failed');
-  download(blob, 'ascii-art.png');
+  download(blob, 'png', sourceName);
 }
 
 function escapeXml(text) {
@@ -52,6 +54,6 @@ ${rows.join('\n')}
 </svg>`;
 }
 
-export function downloadSvg(grid) {
-  download(new Blob([gridSvg(grid)], { type: 'image/svg+xml;charset=utf-8' }), 'ascii-art.svg');
+export function downloadSvg(grid, sourceName) {
+  download(new Blob([gridSvg(grid)], { type: 'image/svg+xml;charset=utf-8' }), 'svg', sourceName);
 }

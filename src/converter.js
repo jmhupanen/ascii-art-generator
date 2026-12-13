@@ -8,12 +8,25 @@ export function dimensions(image, width) {
   // The upload thumbnail may be scaled by CSS.
   const sourceWidth = image.naturalWidth ?? image.displayWidth ?? image.width;
   const sourceHeight = image.naturalHeight ?? image.displayHeight ?? image.height;
-  const height = Math.max(1, Math.floor(width * sourceHeight / sourceWidth / 2));
-  if (!Number.isInteger(width) || width < 1 || !Number.isFinite(height) ||
-      height > MAX_ROWS || width * height > MAX_CHARACTERS) {
-    throw new RangeError(`Maximum ${MAX_ROWS.toLocaleString('en-US')} rows and ${MAX_CHARACTERS.toLocaleString('en-US')} characters. Reduce width or crop the image.`);
+  const rows = columns => Math.max(1, Math.floor(columns * sourceHeight / sourceWidth / 2));
+  const fits = columns => {
+    const height = rows(columns);
+    return height <= MAX_ROWS && columns * height <= MAX_CHARACTERS;
+  };
+  if (!Number.isInteger(width) || width < 1 || !fits(1)) {
+    throw new RangeError('Image too tall to fit even at one column. Crop the image.');
   }
-  return { width, height };
+
+  // Find the widest grid that fits, accounting for rounding to whole rows.
+  let low = 1;
+  let high = Math.min(width, MAX_CHARACTERS);
+  if (fits(high)) return { width: high, height: rows(high) };
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid - 1;
+  }
+  return { width: low, height: rows(low) };
 }
 
 const samples = new WeakMap();
@@ -60,7 +73,7 @@ export function convertImage(image, settings, canvas, background, foreground) {
         g = Math.round(g * alpha + rgb[1] * (1 - alpha));
         b = Math.round(b * alpha + rgb[2] * (1 - alpha));
       }
-      line += alpha === 0 ? ' ' : mapCharacter(r, g, b, charset, settings, errors, y * stride + x + 1);
+      line += alpha === 0 ? ' ' : mapCharacter(r, g, b, charset, settings, errors, stride, y * stride + x + 1);
       if (colors) colors.push(`rgb(${r},${g},${b})`);
     }
     lines.push(line);
@@ -69,14 +82,13 @@ export function convertImage(image, settings, canvas, background, foreground) {
   return { width, height, lines, colors, background, foreground };
 }
 
-function mapCharacter(r, g, b, charset, { width, contrast, invert, brightness = 0, charset: preset }, errors, i) {
+function mapCharacter(r, g, b, charset, { contrast, invert, brightness = 0 }, errors, stride, i) {
   // Perceptual luminance (ITU-R BT.601)
   const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
   const adjusted = (luminance / 255 - 0.5) * contrast + 0.5 + brightness / 100;
   const level = Math.max(0, Math.min(1, adjusted));
   const intensity = invert ? 1 - level : level;
   if (errors) {
-    const stride = width + 2;
     const value = intensity * (charset.length - 1) + errors[i];
     const index = Math.max(0, Math.min(charset.length - 1, Math.round(value)));
     const error = (value - index) / 16;
@@ -86,9 +98,8 @@ function mapCharacter(r, g, b, charset, { width, contrast, invert, brightness = 
     errors[i + stride + 1] += error;
     return charset[index];
   }
-  // Give every custom character a full brightness interval, including the last.
-  const intervals = preset === 'custom' ? charset.length : charset.length - 1;
-  return charset[Math.min(Math.floor(intensity * intervals), charset.length - 1)];
+  // Give every character a full brightness interval, including the last.
+  return charset[Math.min(Math.floor(intensity * charset.length), charset.length - 1)];
 }
 
 export function gridText(grid) {

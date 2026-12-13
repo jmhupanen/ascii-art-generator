@@ -1,5 +1,10 @@
 import { gridText } from './converter.js';
 
+export function gridSummary({ width, height }, requestedWidth) {
+  const label = width < requestedWidth ? 'Auto-fit' : 'Generated';
+  return `${label} · ${width} × ${height} · ${(width * height).toLocaleString('en-US')} characters`;
+}
+
 export function renderPreview(output, grid) {
   if (grid.colors) {
     const canvas = output.querySelector('canvas') ?? document.createElement('canvas');

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHARSETS } from '../src/charsets.js';
 import { convertImage, dimensions } from '../src/converter.js';
-import { drawGrid, renderPreview, scaleAsciiOutput } from '../src/renderer.js';
-import { gridSvg, copyGrid, downloadText, downloadPng } from '../src/exporter.js';
+import { drawGrid, gridSummary, renderPreview, scaleAsciiOutput } from '../src/renderer.js';
+import { gridSvg, copyGrid, download, downloadText, downloadPng, downloadSvg } from '../src/exporter.js';
 
 const background = 'rgb(20, 40, 60)';
 const foreground = 'rgb(228, 231, 245)';
@@ -101,10 +101,10 @@ test('SVG preserves spaces, escapes custom text and positions colored Unicode ce
 
 // Black, mid-gray and white at normal and low contrast, each with inversion.
 const expected = {
-  standard: ['@+ ', ' +@', '#+-', '-+#'],
-  extended: ['$n ', ' n$', 'qn-', '-nq'],
-  blocks: ['\u2588\u2592 ', ' \u2593\u2588', '\u2593\u2592\u2591', '\u2591\u2593\u2593'],
-  simple: ['#. ', ' ##', '#..', '.##']
+  standard: ['@= ', ' +@', '#=:', ':+#'],
+  extended: ['$x ', ' n$', 'qx_', '_nq'],
+  blocks: ['\u2588\u2592 ', ' \u2592\u2588', '\u2593\u2592\u2591', '\u2591\u2592\u2593'],
+  simple: ['#. ', ' .#', '#. ', ' .#']
 };
 
 for (const charset of Object.keys(CHARSETS)) {
@@ -119,6 +119,12 @@ for (const charset of Object.keys(CHARSETS)) {
   });
 }
 
+test('Simple spreads a grayscale ramp evenly across all three characters', () => {
+  const ramp = Array.from({ length: 256 }, (_, i) => gray(i));
+  const [line] = sample([ramp], { charset: 'simple' }).lines;
+  assert.match(line, /^#{85,86}\.{85,86} {85,86}$/);
+});
+
 test('high contrast clips shadows and highlights', () => {
   assert.deepEqual(sample([[60, 195].map(gray)], { contrast: 2 }).lines, ['@ ']);
 });
@@ -128,7 +134,7 @@ test('transparent pixels stay blank and partial alpha blends before mapping', ()
   const grid = sample([row], { color: true, invert: true });
   assert.equal(grid.colors[1], 'rgb(120,70,50)');
   assert.deepEqual(grid.lines, [' -']);
-  assert.deepEqual(sample([row]).lines, [' #']);
+  assert.deepEqual(sample([row]).lines, [' *']);
 });
 
 test('extreme aspect ratios and inclusive row and character limits', () => {
@@ -140,14 +146,25 @@ test('extreme aspect ratios and inclusive row and character limits', () => {
   assert.equal(dimensions({ width: 100, height: 101 }, 101).height, 51);
 });
 
-test('rejects oversized grids before touching the canvas', () => {
+test('output summary shows actual grid dimensions and counts all cells', () => {
+  assert.equal(gridSummary({ width: 100, height: 56 }, 100), 'Generated · 100 × 56 · 5,600 characters');
+  assert.equal(gridSummary(dimensions({ width: 1, height: 50 }, 100), 100),
+    'Auto-fit · 40 × 1000 · 40,000 characters');
+});
+
+test('auto-fit chooses the widest grid within both limits', () => {
+  assert.deepEqual(dimensions({ width: 20, height: 1001 }, 40), { width: 39, height: 975 });
+  assert.deepEqual(dimensions({ width: 100, height: 301 }, 200), { width: 199, height: 299 });
+  assert.deepEqual(dimensions({ displayWidth: 1, displayHeight: 2000 }, 100), { width: 1, height: 1000 });
+});
+
+test('rejects images that cannot fit a single column before touching the canvas', () => {
   for (const [width, image] of [
-    [40, { width: 20, height: 1001 }],
-    [200, { width: 100, height: 301 }],
+    [40, { width: 1, height: 2002 }],
     [100, { width: 0, height: 1 }]
   ]) {
     const canvas = {};
-    assert.throws(() => convertImage(image, { width }, canvas), /1,000 rows and 60,000 characters/);
+    assert.throws(() => convertImage(image, { width }, canvas), /Crop the image/);
     assert.deepEqual(canvas, {});
   }
 });
@@ -200,11 +217,18 @@ for (const color of [false, true]) {
     assert.equal(output.textContent, '\u2588\u2592 \n\u2593 \u2588\n');
     previewDraws = draws.splice(0);
     await copyGrid(grid);
-    downloadText(grid);
-    await downloadPng(grid);
+    const sourceName = color ? 'sunset.v2.jpg' : undefined;
+    const base = color ? 'sunset.v2-ascii' : 'ascii-art';
+    downloadText(grid, sourceName);
+    await downloadPng(grid, 1, sourceName);
+    downloadSvg(grid, sourceName);
     assert.equal(copied, output.textContent);
-    assert.equal(await downloads['ascii-art.txt'].text(), output.textContent);
-    assert.equal(downloads['ascii-art.png'], png);
+    assert.equal(await downloads[base + '.txt'].text(), output.textContent);
+    assert.equal(downloads[base + '.png'], png);
+    assert.equal(await downloads[base + '.svg'].text(), gridSvg(grid));
+    const gif = new Blob([], { type: 'image/gif' });
+    download(gif, 'gif', 'My animation.GIF');
+    assert.equal(downloads['My animation-ascii.gif'], gif);
     if (color) {
       assert.equal(previewDraws.length, 6);
       assert.deepEqual(draws, previewDraws.map(([char, rgb, x, y]) => [char, rgb, x + 20, y + 20]));
