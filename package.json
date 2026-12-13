@@ -9,6 +9,7 @@
     "url": "https://github.com/jmhupanen/ascii-art-generator.git"
   },
   "scripts": {
+    "test": "node --test",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
