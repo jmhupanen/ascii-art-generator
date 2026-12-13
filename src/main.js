@@ -5,10 +5,15 @@ const CHARSETS = {
   standard: '@%#*+=-:. ',
   extended: '$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,"^`\'. ',
   blocks: '█▓▒░ ',
-  simple: '# .'
+  simple: '#. '
 };
 
+// Limit color spans and keep PNG height below 16,384 pixels at 12px per row.
+const MAX_ROWS = 1000;
+const MAX_CHARACTERS = 60_000; // Allow 3:1 portraits at the maximum width of 200.
+
 // State
+let latestUpload = 0;
 let currentImage = null;
 let settings = {
   width: 100,
@@ -168,22 +173,37 @@ downloadPngBtn.addEventListener('click', () => {
 
 // Load Image
 function loadImage(file) {
-  const reader = new FileReader();
+  const upload = ++latestUpload;
+  fileInput.value = '';
+  updateBadge('Processing...', 'processing');
 
-  reader.onload = (e) => {
+  function fail(message) {
+    if (upload !== latestUpload) return;
+    updateBadge('Upload failed');
+    showNotification(message, 'error');
+  }
+
+  const reader = new FileReader();
+  reader.onerror = reader.onabort = () => fail('Could not read the file. Try selecting it again.');
+  reader.onload = () => {
+    if (upload !== latestUpload) return;
     const img = new Image();
+    img.onerror = () => fail('Could not decode the image. Try a valid PNG or JPEG.');
     img.onload = () => {
+      if (upload !== latestUpload) return;
       currentImage = img;
-      showImagePreview(e.target.result, file.name);
+      showImagePreview(reader.result, file.name);
       setControlsEnabled(true);
       generateAscii();
-      updateBadge('Generated', 'success');
     };
-    img.src = e.target.result;
+    img.src = reader.result;
   };
 
-  reader.readAsDataURL(file);
-  updateBadge('Processing...', 'processing');
+  try {
+    reader.readAsDataURL(file);
+  } catch {
+    reader.onerror();
+  }
 }
 
 // Show image preview in upload zone
@@ -198,84 +218,58 @@ function showImagePreview(src, name) {
 function generateAscii() {
   if (!currentImage) return;
 
+  const width = settings.width;
+  const height = Math.max(1, Math.floor(width * currentImage.height / currentImage.width / 2));
+  if (!Number.isFinite(height) || height > MAX_ROWS || width * height > MAX_CHARACTERS) {
+    asciiOutput.textContent = '';
+    updateBadge('Output too large');
+    showNotification(`Maximum ${MAX_ROWS.toLocaleString('en-US')} rows and ${MAX_CHARACTERS.toLocaleString('en-US')} characters. Reduce width or crop the image.`, 'error');
+    return;
+  }
+
+  canvas.width = width;
+  canvas.height = height;
+  ctx.drawImage(currentImage, 0, 0, width, height);
+  const pixels = ctx.getImageData(0, 0, width, height).data;
   const charset = CHARSETS[settings.charset];
-  const targetWidth = settings.width;
-
-  // Calculate dimensions maintaining aspect ratio
-  const aspectRatio = currentImage.height / currentImage.width;
-  const targetHeight = Math.floor(targetWidth * aspectRatio * 0.5);
-
-  // Set canvas size and draw image
-  canvas.width = targetWidth;
-  canvas.height = targetHeight;
-  ctx.drawImage(currentImage, 0, 0, targetWidth, targetHeight);
-
-  // Get image data
-  const imageData = ctx.getImageData(0, 0, targetWidth, targetHeight);
-  const pixels = imageData.data;
-
-  if (settings.color) {
-    generateColorAscii(charset, pixels, targetWidth, targetHeight);
-  } else {
-    generatePlainAscii(charset, pixels, targetWidth, targetHeight);
-  }
-
-  scaleAsciiOutput();
-}
-
-function generatePlainAscii(charset, pixels, width, height) {
-  let ascii = '';
+  const background = getComputedStyle(asciiOutput.parentElement).backgroundColor;
+  const rgb = background.match(/\d+/g).map(Number);
+  const fragment = settings.color ? document.createDocumentFragment() : null;
+  let text = '';
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const offset = (y * width + x) * 4;
+      const alpha = pixels[offset + 3] / 255;
+      if (alpha > 0 && alpha < 1) {
+        for (let c = 0; c < 3; c++) {
+          pixels[offset + c] = pixels[offset + c] * alpha + rgb[c] * (1 - alpha);
+        }
+      }
+
       const r = pixels[offset];
       const g = pixels[offset + 1];
       const b = pixels[offset + 2];
-
-      let brightness = luminance(r, g, b);
-      brightness = applyContrast(brightness);
+      let brightness = applyContrast(luminance(r, g, b));
       if (settings.invert) brightness = 255 - brightness;
+      const char = alpha === 0 ? ' ' : charset[Math.floor(brightness / 255 * (charset.length - 1))];
 
-      const charIndex = Math.floor((brightness / 255) * (charset.length - 1));
-      ascii += charset[charIndex];
+      if (fragment) {
+        const span = document.createElement('span');
+        span.textContent = char;
+        span.style.color = `rgb(${r},${g},${b})`;
+        fragment.appendChild(span);
+      } else {
+        text += char;
+      }
     }
-    ascii += '\n';
+    if (fragment) fragment.appendChild(document.createTextNode('\n'));
+    else text += '\n';
   }
 
-  asciiOutput.innerHTML = '';
-  asciiOutput.textContent = ascii;
-}
-
-function generateColorAscii(charset, pixels, width, height) {
-  const fragment = document.createDocumentFragment();
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const offset = (y * width + x) * 4;
-      const r = pixels[offset];
-      const g = pixels[offset + 1];
-      const b = pixels[offset + 2];
-
-      let brightness = luminance(r, g, b);
-      brightness = applyContrast(brightness);
-
-      let charBrightness = brightness;
-      if (settings.invert) charBrightness = 255 - charBrightness;
-
-      const charIndex = Math.floor((charBrightness / 255) * (charset.length - 1));
-      const char = charset[charIndex];
-
-      const span = document.createElement('span');
-      span.textContent = char;
-      span.style.color = `rgb(${r},${g},${b})`;
-      fragment.appendChild(span);
-    }
-    fragment.appendChild(document.createTextNode('\n'));
-  }
-
-  asciiOutput.textContent = '';
-  asciiOutput.appendChild(fragment);
+  asciiOutput.replaceChildren(fragment ?? text);
+  scaleAsciiOutput();
+  updateBadge('Generated', 'success');
 }
 
 // Perceptual luminance (ITU-R BT.601)
@@ -306,43 +300,22 @@ function exportAsPng() {
   pngCanvas.height = Math.ceil(lines.length * lineHeight) + padding * 2;
 
   const pngCtx = pngCanvas.getContext('2d');
-  pngCtx.fillStyle = '#0a0e27';
+  pngCtx.fillStyle = getComputedStyle(output.parentElement).backgroundColor;
   pngCtx.fillRect(0, 0, pngCanvas.width, pngCanvas.height);
   pngCtx.font = `${fontSize}px "JetBrains Mono", "Courier New", monospace`;
   pngCtx.textBaseline = 'top';
 
   if (settings.color) {
-    // Re-render from image data to get colors
-    const charset = CHARSETS[settings.charset];
-    const targetWidth = settings.width;
-    const aspectRatio = currentImage.height / currentImage.width;
-    const targetHeight = Math.floor(targetWidth * aspectRatio * 0.5);
-
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-    ctx.drawImage(currentImage, 0, 0, targetWidth, targetHeight);
-    const imageData = ctx.getImageData(0, 0, targetWidth, targetHeight);
-    const pixels = imageData.data;
-
-    for (let y = 0; y < targetHeight; y++) {
-      for (let x = 0; x < targetWidth; x++) {
-        const offset = (y * targetWidth + x) * 4;
-        const r = pixels[offset];
-        const g = pixels[offset + 1];
-        const b = pixels[offset + 2];
-
-        let brightness = luminance(r, g, b);
-        brightness = applyContrast(brightness);
-        let charBrightness = brightness;
-        if (settings.invert) charBrightness = 255 - charBrightness;
-
-        const charIndex = Math.floor((charBrightness / 255) * (charset.length - 1));
-        const char = charset[charIndex];
-
-        pngCtx.fillStyle = `rgb(${r},${g},${b})`;
-        pngCtx.fillText(char, padding + x * charWidth, padding + y * lineHeight);
+    // The preview already contains the bounded, composited characters.
+    const spans = output.children;
+    let index = 0;
+    lines.forEach((line, y) => {
+      for (let x = 0; x < line.length; x++) {
+        const span = spans[index++];
+        pngCtx.fillStyle = span.style.color;
+        pngCtx.fillText(line[x], padding + x * charWidth, padding + y * lineHeight);
       }
-    }
+    });
   } else {
     pngCtx.fillStyle = '#e4e7f5';
     lines.forEach((line, i) => {
