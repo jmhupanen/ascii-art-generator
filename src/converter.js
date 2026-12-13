@@ -35,8 +35,10 @@ function samplePixels(image, width, height, canvas) {
 
 export function convertImage(image, settings, canvas, background, foreground) {
   const { width, height } = dimensions(image, settings.width);
+  const characters = settings.charset === 'custom' ? settings.customCharset : CHARSETS[settings.charset];
+  if (!characters) throw new RangeError('Enter at least one character.');
+  const charset = Array.from(characters);
   const pixels = samplePixels(image, width, height, canvas);
-  const charset = CHARSETS[settings.charset];
   const rgb = background.match(/\d+/g).map(Number);
   const lines = [];
   const colors = settings.color ? [] : null;
@@ -63,12 +65,15 @@ export function convertImage(image, settings, canvas, background, foreground) {
   return { width, height, lines, colors, background, foreground };
 }
 
-function mapCharacter(r, g, b, charset, { contrast, invert }) {
+function mapCharacter(r, g, b, charset, { contrast, invert, brightness = 0, charset: preset }) {
   // Perceptual luminance (ITU-R BT.601)
   const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-  const adjusted = (luminance / 255 - 0.5) * contrast + 0.5;
-  const brightness = Math.max(0, Math.min(1, adjusted));
-  return charset[Math.floor((invert ? 1 - brightness : brightness) * (charset.length - 1))];
+  const adjusted = (luminance / 255 - 0.5) * contrast + 0.5 + brightness / 100;
+  const level = Math.max(0, Math.min(1, adjusted));
+  const intensity = invert ? 1 - level : level;
+  // Give every custom character a full brightness interval, including the last.
+  const intervals = preset === 'custom' ? charset.length : charset.length - 1;
+  return charset[Math.min(Math.floor(intensity * intervals), charset.length - 1)];
 }
 
 export function gridText(grid) {

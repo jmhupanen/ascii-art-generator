@@ -30,7 +30,9 @@ export function scaleAsciiOutput(output, grid) {
   const fontSizeByHeight = (containerHeight - 2) / (grid.height * 1.2);
 
   const optimalFontSize = Math.min(fontSizeByWidth, fontSizeByHeight);
-  const finalFontSize = Math.max(4, Math.min(20, optimalFontSize));
+  const finalFontSize = container.closest?.(':fullscreen, .comparing')
+    ? optimalFontSize
+    : Math.max(4, Math.min(20, optimalFontSize));
 
   output.style.fontSize = `${finalFontSize}px`;
 }
@@ -53,9 +55,11 @@ export function drawGrid(canvas, grid, padding = 0) {
   grid.lines.forEach((line, y) => {
     const top = padding + y * lineHeight;
     if (grid.colors) {
-      for (let x = 0; x < grid.width; x++) {
+      let x = 0;
+      for (const character of line) {
         ctx.fillStyle = grid.colors[y * grid.width + x];
-        ctx.fillText(line[x], padding + x * charWidth, top);
+        ctx.fillText(character, padding + x * charWidth, top);
+        x++;
       }
     } else {
       ctx.fillText(line, padding, top);

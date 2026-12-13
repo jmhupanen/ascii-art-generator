@@ -2,19 +2,14 @@ import './style.css'
 import { convertImage } from './converter.js';
 import { renderPreview, scaleAsciiOutput } from './renderer.js';
 import { copyGrid, downloadText, downloadPng } from './exporter.js';
+import { defaults, loadSettings, saveSettings } from './settings.js';
 
 // State
 let pendingUpload = null;
 let renderFrame = null;
 let currentImage = null;
 let currentGrid = null;
-const settings = {
-  width: 100,
-  charset: 'standard',
-  contrast: 1.0,
-  invert: false,
-  color: false
-};
+let settings = loadSettings();
 
 // DOM Elements
 const uploadZone = document.getElementById('uploadZone');
@@ -28,13 +23,21 @@ const canvas = document.getElementById('canvas');
 const asciiOutput = document.getElementById('asciiOutput');
 const outputBadge = document.getElementById('outputBadge');
 
-const widthSlider = document.getElementById('widthSlider');
-const widthValue = document.getElementById('widthValue');
-const charsetSelect = document.getElementById('charsetSelect');
-const contrastSlider = document.getElementById('contrastSlider');
-const contrastValue = document.getElementById('contrastValue');
-const invertCheckbox = document.getElementById('invertCheckbox');
-const colorCheckbox = document.getElementById('colorCheckbox');
+const fields = {
+  width: document.getElementById('widthSlider'),
+  contrast: document.getElementById('contrastSlider'),
+  brightness: document.getElementById('brightnessSlider'),
+  charset: document.getElementById('charsetSelect'),
+  customCharset: document.getElementById('customCharset'),
+  invert: document.getElementById('invertCheckbox'),
+  color: document.getElementById('colorCheckbox'),
+  foreground: document.getElementById('foreground'),
+  background: document.getElementById('background')
+};
+const outputCard = document.getElementById('outputCard');
+const original = document.getElementById('original');
+const compareBtn = document.getElementById('compareBtn');
+const fullscreenBtn = document.getElementById('fullscreenBtn');
 
 const copyBtn = document.getElementById('copyBtn');
 const downloadBtn = document.getElementById('downloadBtn');
@@ -47,7 +50,11 @@ function setControlsEnabled(enabled) {
   const controls = controlsSection.querySelectorAll('input, select, button');
   controls.forEach(el => el.disabled = !enabled);
   controlsSection.classList.toggle('disabled', !enabled);
+  compareBtn.disabled = !enabled;
+  fullscreenBtn.disabled = !enabled || !document.fullscreenEnabled;
+  updateControls();
 }
+populateFields();
 setControlsEnabled(false);
 
 // Upload Zone Events
@@ -96,32 +103,69 @@ document.addEventListener('paste', (e) => {
   }
 });
 
-// Control Events
-widthSlider.addEventListener('input', (e) => {
-  settings.width = parseInt(e.target.value);
-  widthValue.textContent = settings.width;
+function populateFields() {
+  for (const [key, field] of Object.entries(fields)) {
+    if (field.type === 'checkbox') field.checked = settings[key];
+    else field.value = settings[key];
+  }
+}
+
+function updateControls() {
+  document.getElementById('widthValue').textContent = settings.width;
+  document.getElementById('contrastValue').textContent = settings.contrast.toFixed(1);
+  document.getElementById('brightnessValue').textContent = settings.brightness + '%';
+  fields.foreground.disabled = !currentImage || settings.color;
+
+  const custom = settings.charset === 'custom';
+  const invalid = custom && !settings.customCharset;
+  document.getElementById('customGroup').hidden = !custom;
+  document.getElementById('charsetError').hidden = !invalid;
+  fields.customCharset.setAttribute('aria-invalid', String(invalid));
+  for (const button of [copyBtn, downloadBtn, downloadPngBtn]) {
+    button.disabled = !currentImage || invalid;
+  }
+
+  compareBtn.setAttribute('aria-pressed', String(settings.compare));
+  original.hidden = !currentImage || !settings.compare;
+  outputCard.classList.toggle('comparing', !original.hidden);
+}
+
+for (const [key, field] of Object.entries(fields)) {
+  field.addEventListener('input', () => {
+    if (field.type === 'checkbox') settings[key] = field.checked;
+    else if (field.type === 'range') settings[key] = field.valueAsNumber;
+    else settings[key] = field.value;
+    updateControls();
+    saveSettings(settings);
+    scheduleRender();
+  });
+}
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  settings = { ...defaults };
+  saveSettings(null);
+  populateFields();
+  updateControls();
   scheduleRender();
 });
 
-charsetSelect.addEventListener('change', (e) => {
-  settings.charset = e.target.value;
-  scheduleRender();
+compareBtn.addEventListener('click', () => {
+  settings.compare = !settings.compare;
+  updateControls();
+  saveSettings(settings);
 });
 
-contrastSlider.addEventListener('input', (e) => {
-  settings.contrast = parseFloat(e.target.value);
-  contrastValue.textContent = settings.contrast.toFixed(1);
-  scheduleRender();
+fullscreenBtn.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement === outputCard) await document.exitFullscreen();
+    else await outputCard.requestFullscreen();
+  } catch {
+    showNotification('Fullscreen is unavailable.', 'error');
+  }
 });
 
-invertCheckbox.addEventListener('change', (e) => {
-  settings.invert = e.target.checked;
-  scheduleRender();
-});
-
-colorCheckbox.addEventListener('change', (e) => {
-  settings.color = e.target.checked;
-  scheduleRender();
+document.addEventListener('fullscreenchange', () => {
+  fullscreenBtn.textContent = document.fullscreenElement === outputCard ? 'Exit fullscreen' : 'Fullscreen';
 });
 
 // Button Events
@@ -174,6 +218,11 @@ function loadImage(file) {
     showNotification('Could not load the image. Try a valid PNG or JPEG.', 'error');
   };
   img.onload = () => {
+    // Let the comparison image finish decoding before revoking its URL.
+    const source = url;
+    original.src = source;
+    original.decode().catch(() => {}).finally(() => URL.revokeObjectURL(source));
+    url = null;
     release();
     currentImage = img;
     showImagePreview(img, file.name);
@@ -211,6 +260,14 @@ function scheduleRender() {
 }
 
 function generateAscii() {
+  if (settings.charset === 'custom' && !settings.customCharset) {
+    currentGrid = null;
+    asciiOutput.textContent = '';
+    updateBadge('Enter characters');
+    return;
+  }
+  asciiOutput.parentElement.style.backgroundColor = settings.background;
+  asciiOutput.style.color = settings.foreground;
   const background = getComputedStyle(asciiOutput.parentElement).backgroundColor;
   const foreground = getComputedStyle(asciiOutput).color;
   try {
@@ -260,13 +317,7 @@ function showNotification(message, type = 'success') {
   }, 2000);
 }
 
-// Rescale ASCII output on window resize
-let resizeTimeout;
-window.addEventListener('resize', () => {
-  clearTimeout(resizeTimeout);
-  resizeTimeout = setTimeout(() => {
-    if (currentGrid) {
-      scaleAsciiOutput(asciiOutput, currentGrid);
-    }
-  }, 150);
-});
+// The preview also changes size when comparison or fullscreen toggles.
+new ResizeObserver(() => {
+  if (currentGrid) scaleAsciiOutput(asciiOutput, currentGrid);
+}).observe(asciiOutput.parentElement);

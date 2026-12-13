@@ -190,3 +190,30 @@ test('sampling depends only on source and dimensions and preserves raw alpha', (
   convert({ ...image });
   assert.equal(reads, 3);
 });
+
+test('custom density order preserves edge spaces and Unicode code points', () => {
+  const pixels = [[0, 128, 255].map(gray)];
+  const settings = { charset: 'custom', customCharset: ' @ ' };
+  assert.deepEqual(sample(pixels, settings).lines, [' @ ']);
+  settings.customCharset = '🞀. ';
+  assert.deepEqual(sample(pixels, settings).lines, ['🞀. ']);
+  settings.customCharset = '';
+  assert.throws(() => sample(pixels, settings), /at least one character/);
+});
+
+test('brightness shifts luminance after contrast and clips before inversion', () => {
+  const pixels = [[0, 128, 255].map(gray)];
+  assert.deepEqual(sample(pixels, { brightness: -100 }).lines, ['@@@']);
+  assert.deepEqual(sample(pixels, { brightness: 100 }).lines, ['   ']);
+  assert.deepEqual(sample(pixels, { brightness: 50, contrast: 0.5, invert: true }).lines, ['#@@']);
+});
+
+test('short custom sets use every character across the grayscale ramp', () => {
+  const pixels = [Array.from({ length: 256 }, (_, i) => gray(i))];
+  const settings = { charset: 'custom', customCharset: 'AB' };
+  const expected = 'A'.repeat(128) + 'B'.repeat(128);
+  assert.equal(sample(pixels, settings).lines[0], expected);
+  assert.equal(sample(pixels, { ...settings, invert: true }).lines[0], 'B'.repeat(128) + 'A'.repeat(128));
+  assert.equal(sample(pixels, { ...settings, customCharset: '@#. ' }).lines[0],
+    '@'.repeat(64) + '#'.repeat(64) + '.'.repeat(64) + ' '.repeat(64));
+});

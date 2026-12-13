@@ -291,7 +291,7 @@ body::before {
 .btn-change {
   padding: 0.4rem 1rem;
   background: rgba(102, 126, 234, 0.15);
-  color: #667eea;
+  color: #b7c5ff;
   border: 1px solid rgba(102, 126, 234, 0.3);
   border-radius: var(--radius-sm);
   font-family: var(--font-primary);
@@ -324,10 +324,57 @@ body::before {
   top: var(--spacing-md);
 }
 
+.controls-header,
+.color-row,
+.color-row label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.controls-header {
+  margin-bottom: var(--spacing-md);
+}
+
+.color-row,
+#charsetHint {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.color-row input {
+  width: 2.5rem;
+  height: 2rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+button:disabled,
+.color-row input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#customGroup {
+  margin-top: var(--spacing-sm);
+}
+
+#customCharset {
+  font-family: var(--font-mono);
+  cursor: text;
+}
+
+#charsetError {
+  color: #ffacb7;
+}
+
 .controls-title {
   font-size: 1.25rem;
   font-weight: 600;
-  margin-bottom: var(--spacing-md);
   color: var(--text-primary);
 }
 
@@ -557,6 +604,8 @@ body::before {
 }
 
 .output-header {
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -564,6 +613,7 @@ body::before {
 }
 
 .output-title {
+  margin-right: auto;
   font-size: 1.25rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -580,21 +630,71 @@ body::before {
   letter-spacing: 0.5px;
 }
 
-.output-container {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: var(--spacing-md);
+.preview-panes {
   height: calc(100vh - 400px);
   /* Dynamic height based on viewport */
   min-height: 400px;
   /* Minimum height for usability */
   max-height: 800px;
-  /* Maximum height to prevent excessive scrolling */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--spacing-xs);
+}
+
+.comparing .preview-panes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#original {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.btn-change[aria-pressed="true"] {
+  background: var(--gradient-primary);
+  color: white;
+}
+
+.output-card:fullscreen {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+  padding: var(--spacing-sm);
+}
+
+.output-card:fullscreen .preview-panes {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.output-container {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-md);
   overflow: auto;
   max-width: 100%;
   /* Prevent horizontal overflow */
   box-sizing: border-box;
+}
+
+.comparing .output-container {
+  padding: var(--spacing-xs);
+}
+
+.comparing .ascii-output,
+.output-card:fullscreen .ascii-output {
+  margin: auto;
+  width: max-content;
+}
+
+.comparing .output-container,
+.output-card:fullscreen .output-container {
+  display: flex;
 }
 
 .ascii-output canvas {
@@ -743,7 +843,7 @@ body::before {
     position: static;
   }
 
-  .output-container {
+  .preview-panes {
     height: calc(100vh - 300px);
     /* Adjust for smaller mobile viewport */
     min-height: 300px;
@@ -768,6 +868,10 @@ body::before {
 
   .upload-title {
     font-size: 1.25rem;
+  }
+
+  .output-card, .controls-card {
+    padding: var(--spacing-sm);
   }
 
   .button-group {

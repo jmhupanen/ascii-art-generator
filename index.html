@@ -55,7 +55,10 @@
         <!-- Controls Section -->
         <section class="controls-section" id="controlsSection">
           <div class="controls-card">
-            <h3 class="controls-title">Customization</h3>
+            <div class="controls-header">
+              <h3 class="controls-title">Customization</h3>
+              <button id="resetBtn" class="btn-change">Reset</button>
+            </div>
 
             <div class="control-group">
               <label for="widthSlider" class="control-label">
@@ -74,7 +77,15 @@
                 <option value="extended">Extended (Detailed)</option>
                 <option value="blocks">Block Characters</option>
                 <option value="simple">Simple</option>
+                <option value="custom">Custom</option>
               </select>
+              <div id="customGroup" hidden>
+                <label for="customCharset" class="control-label">Characters from densest to sparsest</label>
+                <input id="customCharset" class="select" type="text" spellcheck="false" autocomplete="off"
+                  aria-describedby="charsetHint charsetError" required />
+                <small id="charsetHint">Spaces count, including at the ends.</small>
+                <small id="charsetError" role="alert" hidden>Enter at least one character.</small>
+              </div>
             </div>
 
             <div class="control-group">
@@ -85,6 +96,19 @@
               <input type="range" id="contrastSlider" min="0.5" max="2" step="0.1" value="1" class="slider" />
             </div>
 
+            <div class="control-group">
+              <label for="brightnessSlider" class="control-label">
+                <span>Brightness</span>
+                <span class="control-value" id="brightnessValue">0%</span>
+              </label>
+              <input type="range" id="brightnessSlider" min="-100" max="100" value="0" class="slider" />
+            </div>
+
+            <div class="control-group color-row">
+              <label>Text <input type="color" id="foreground" /></label>
+              <label>Background <input type="color" id="background" /></label>
+            </div>
+
             <div class="control-group checkbox-row">
               <label class="checkbox-label">
                 <input type="checkbox" id="invertCheckbox" class="checkbox" />
@@ -92,7 +116,7 @@
               </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="colorCheckbox" class="checkbox" />
-                <span>Color</span>
+                <span>Use image colors</span>
               </label>
             </div>
 
@@ -126,13 +150,18 @@
 
         <!-- Output Section -->
         <section class="output-section" id="outputSection">
-          <div class="output-card">
+          <div class="output-card" id="outputCard">
             <div class="output-header">
               <h3 class="output-title">ASCII Art Output</h3>
+              <button class="btn-change" id="compareBtn" aria-pressed="false" disabled>Compare</button>
+              <button class="btn-change" id="fullscreenBtn" disabled>Fullscreen</button>
               <span class="output-badge" id="outputBadge" role="status" aria-atomic="true">Ready</span>
             </div>
-            <div class="output-container">
-              <pre role="img" aria-label="ASCII art preview" id="asciiOutput" class="ascii-output">Your ASCII art will appear here...</pre>
+            <div class="preview-panes">
+              <img id="original" alt="Original image" hidden />
+              <div class="output-container">
+                <pre role="img" aria-label="ASCII art preview" id="asciiOutput" class="ascii-output">Your ASCII art will appear here...</pre>
+              </div>
             </div>
           </div>
         </section>
