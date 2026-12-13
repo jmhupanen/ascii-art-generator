@@ -20,11 +20,14 @@ export function renderPreview(output, grid) {
 
 export function scaleAsciiOutput(output, grid) {
   const container = output.parentElement;
-  const containerWidth = container.clientWidth - 32;
-  const containerHeight = container.clientHeight - 32;
+  // clientWidth and clientHeight include padding. Fit the grid inside the content box.
+  const style = getComputedStyle(container);
+  const containerWidth = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const containerHeight = container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
 
   const fontSizeByWidth = containerWidth / (grid.width * 0.6);
-  const fontSizeByHeight = containerHeight / (grid.height * 1.2);
+  // Fractional line heights can round up across rows and create a tiny scrollbar.
+  const fontSizeByHeight = (containerHeight - 2) / (grid.height * 1.2);
 
   const optimalFontSize = Math.min(fontSizeByWidth, fontSizeByHeight);
   const finalFontSize = Math.max(4, Math.min(20, optimalFontSize));

@@ -13,17 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-    rel="stylesheet">
-  <style>
-    /* Prevent FOUC (Flash of Unstyled Content) */
-    #app {
-      opacity: 0;
-    }
-
-    #app.loaded {
-      opacity: 1;
-    }
-  </style>
+    rel="stylesheet" media="print" onload="this.media='all'">
 </head>
 
 <body>
@@ -43,16 +33,16 @@
         <!-- Upload Section -->
         <section class="upload-section">
           <div class="upload-zone" id="uploadZone">
-            <div class="upload-content">
-              <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="upload-content" aria-labelledby="uploadTitle uploadText" aria-describedby="uploadHint">
+              <svg aria-hidden="true" class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
                 <line x1="12" y1="3" x2="12" y2="15"></line>
               </svg>
-              <h2 class="upload-title">Drop your image here</h2>
-              <p class="upload-text">or click to browse</p>
-              <p class="upload-hint">Supports JPG, PNG, GIF, WebP &bull; Ctrl+V to paste</p>
-            </div>
+              <span class="upload-title" id="uploadTitle">Drop your image here</span>
+              <span class="upload-text" id="uploadText">or click to browse</span>
+              <span class="upload-hint" id="uploadHint">Supports JPG, PNG, GIF, WebP &bull; Ctrl+V to paste</span>
+            </button>
             <div class="image-preview" id="imagePreview">
               <img id="previewImg" alt="Uploaded image preview" />
               <p class="preview-name" id="previewName"></p>
@@ -139,10 +129,10 @@
           <div class="output-card">
             <div class="output-header">
               <h3 class="output-title">ASCII Art Output</h3>
-              <span class="output-badge" id="outputBadge">Ready</span>
+              <span class="output-badge" id="outputBadge" role="status" aria-atomic="true">Ready</span>
             </div>
             <div class="output-container">
-              <pre id="asciiOutput" class="ascii-output">Your ASCII art will appear here...</pre>
+              <pre role="img" aria-label="ASCII art preview" id="asciiOutput" class="ascii-output">Your ASCII art will appear here...</pre>
             </div>
           </div>
         </section>
@@ -151,6 +141,7 @@
 
     <canvas id="canvas" style="display: none;"></canvas>
   </div>
+  <div id="notifications" role="status" aria-live="polite" aria-relevant="additions"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 

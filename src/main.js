@@ -51,14 +51,8 @@ function setControlsEnabled(enabled) {
 setControlsEnabled(false);
 
 // Upload Zone Events
-uploadZone.addEventListener('click', (e) => {
-  if (e.target === changeImageBtn || changeImageBtn.contains(e.target)) return;
-  fileInput.click();
-});
-
-changeImageBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  fileInput.click();
+uploadZone.addEventListener('click', (event) => {
+  if (event.target !== fileInput) fileInput.click();
 });
 
 uploadZone.addEventListener('dragover', (e) => {
@@ -202,8 +196,10 @@ function showImagePreview(img, name) {
   previewImg.replaceWith(img);
   previewImg = img;
   previewName.textContent = name || 'Pasted image';
+  const restoreFocus = document.activeElement === uploadContent;
   uploadContent.classList.add('hidden');
   imagePreview.classList.add('visible');
+  if (restoreFocus) changeImageBtn.focus();
 }
 
 function scheduleRender() {
@@ -254,41 +250,15 @@ function updateBadge(text, status = 'ready') {
 function showNotification(message, type = 'success') {
   const notification = document.createElement('div');
   notification.textContent = message;
-  notification.style.cssText = `
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    padding: 1rem 1.5rem;
-    background: ${type === 'error' ? 'rgba(239, 68, 68, 0.9)' : 'rgba(16, 185, 129, 0.9)'};
-    color: white;
-    border-radius: 8px;
-    font-weight: 600;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-    z-index: 1000;
-    animation: slideInRight 0.3s ease;
-  `;
-
-  document.body.appendChild(notification);
+  notification.className = 'notification';
+  if (type === 'error') notification.classList.add('error');
+  document.getElementById('notifications').appendChild(notification);
 
   setTimeout(() => {
-    notification.style.animation = 'slideOutRight 0.3s ease';
+    notification.classList.add('leaving');
     setTimeout(() => notification.remove(), 300);
   }, 2000);
 }
-
-// Add notification animations
-const style = document.createElement('style');
-style.textContent = `
-  @keyframes slideInRight {
-    from { transform: translateX(400px); opacity: 0; }
-    to { transform: translateX(0); opacity: 1; }
-  }
-  @keyframes slideOutRight {
-    from { transform: translateX(0); opacity: 1; }
-    to { transform: translateX(400px); opacity: 0; }
-  }
-`;
-document.head.appendChild(style);
 
 // Rescale ASCII output on window resize
 let resizeTimeout;
@@ -299,9 +269,4 @@ window.addEventListener('resize', () => {
       scaleAsciiOutput(asciiOutput, currentGrid);
     }
   }, 150);
-});
-
-// Prevent FOUC
-window.addEventListener('load', () => {
-  document.getElementById('app').classList.add('loaded');
 });

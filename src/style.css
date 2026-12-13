@@ -210,6 +210,14 @@ body::before {
 }
 
 .upload-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
   position: relative;
   z-index: 1;
 }
@@ -349,7 +357,6 @@ body::before {
   height: 6px;
   border-radius: 3px;
   background: var(--bg-secondary);
-  outline: none;
   -webkit-appearance: none;
   cursor: pointer;
   transition: all var(--transition-base);
@@ -400,7 +407,6 @@ body::before {
   font-size: 0.875rem;
   cursor: pointer;
   transition: all var(--transition-base);
-  outline: none;
 }
 
 .select:hover {
@@ -456,7 +462,6 @@ body::before {
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-base);
-  outline: none;
   position: relative;
   overflow: hidden;
   flex: 1;
@@ -608,7 +613,6 @@ body::before {
   line-height: 1.2;
   color: var(--text-primary);
   white-space: pre;
-  overflow-x: auto;
   margin: 0;
   max-width: 100%;
   display: block;
@@ -665,6 +669,63 @@ body::before {
 
 .processing {
   animation: pulse 1.5s ease-in-out infinite;
+}
+
+#notifications {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  max-width: calc(100% - 40px);
+  display: grid;
+  gap: var(--spacing-xs);
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.notification {
+  padding: 1rem 1.5rem;
+  background: #047857;
+  color: white;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  animation: slideInRight 0.3s ease;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.notification.error {
+  background: #b91c1c;
+}
+
+.notification.leaving {
+  transform: translateX(calc(100% + 20px));
+  opacity: 0;
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(calc(100% + 20px)); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+:focus-visible {
+  outline: 3px solid #93e8ff;
+  outline-offset: 5px;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .slider::-webkit-slider-thumb {
+    transition: none;
+  }
+
+  .slider::-moz-range-thumb {
+    transition: none;
+  }
 }
 
 /* ===== Responsive Design ===== */

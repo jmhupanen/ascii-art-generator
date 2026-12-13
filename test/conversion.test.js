@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHARSETS } from '../src/charsets.js';
 import { convertImage, dimensions } from '../src/converter.js';
-import { renderPreview } from '../src/renderer.js';
+import { renderPreview, scaleAsciiOutput } from '../src/renderer.js';
 import { copyGrid, downloadText, downloadPng } from '../src/exporter.js';
 
 const background = 'rgb(20, 40, 60)';
@@ -111,9 +111,13 @@ for (const color of [false, true]) {
     let copied;
     t.after(() => {
       delete globalThis.document;
+      delete globalThis.getComputedStyle;
       delete navigator.clipboard;
     });
     globalThis.document = document;
+    globalThis.getComputedStyle = () => ({
+      paddingLeft: '24px', paddingRight: '24px', paddingTop: '24px', paddingBottom: '24px'
+    });
     navigator.clipboard = { writeText(text) { copied = text; } };
     t.mock.method(URL, 'createObjectURL', blob => blob);
     t.mock.method(URL, 'revokeObjectURL', () => {});
@@ -142,6 +146,24 @@ for (const color of [false, true]) {
     }
   });
 }
+
+test('preview fits inside padded dimensions unless limited by the minimum font size', t => {
+  const output = { parentElement: { clientWidth: 800, clientHeight: 398 }, style: {} };
+  globalThis.getComputedStyle = () => ({
+    paddingLeft: '12px', paddingRight: '20px', paddingTop: '24px', paddingBottom: '24px'
+  });
+  t.after(() => { delete globalThis.getComputedStyle; });
+
+  scaleAsciiOutput(output, { width: 100, height: 50 });
+  assert.ok(parseFloat(output.style.fontSize) * 1.2 * 50 < 350);
+
+  output.parentElement.clientWidth = 332;
+  scaleAsciiOutput(output, { width: 100, height: 50 });
+  assert.equal(output.style.fontSize, '5px');
+
+  scaleAsciiOutput(output, { width: 100, height: 150 });
+  assert.equal(output.style.fontSize, '4px');
+});
 
 test('sampling depends only on source and dimensions and preserves raw alpha', () => {
   let reads = 0;
