@@ -4,7 +4,8 @@ import { renderPreview, scaleAsciiOutput } from './renderer.js';
 import { copyGrid, downloadText, downloadPng } from './exporter.js';
 
 // State
-let latestUpload = 0;
+let pendingUpload = null;
+let renderFrame = null;
 let currentImage = null;
 let currentGrid = null;
 const settings = {
@@ -19,7 +20,7 @@ const settings = {
 const uploadZone = document.getElementById('uploadZone');
 const uploadContent = document.querySelector('.upload-content');
 const imagePreview = document.getElementById('imagePreview');
-const previewImg = document.getElementById('previewImg');
+let previewImg = document.getElementById('previewImg');
 const previewName = document.getElementById('previewName');
 const changeImageBtn = document.getElementById('changeImageBtn');
 const fileInput = document.getElementById('fileInput');
@@ -105,28 +106,28 @@ document.addEventListener('paste', (e) => {
 widthSlider.addEventListener('input', (e) => {
   settings.width = parseInt(e.target.value);
   widthValue.textContent = settings.width;
-  if (currentImage) generateAscii();
+  scheduleRender();
 });
 
 charsetSelect.addEventListener('change', (e) => {
   settings.charset = e.target.value;
-  if (currentImage) generateAscii();
+  scheduleRender();
 });
 
 contrastSlider.addEventListener('input', (e) => {
   settings.contrast = parseFloat(e.target.value);
   contrastValue.textContent = settings.contrast.toFixed(1);
-  if (currentImage) generateAscii();
+  scheduleRender();
 });
 
 invertCheckbox.addEventListener('change', (e) => {
   settings.invert = e.target.checked;
-  if (currentImage) generateAscii();
+  scheduleRender();
 });
 
 colorCheckbox.addEventListener('change', (e) => {
   settings.color = e.target.checked;
-  if (currentImage) generateAscii();
+  scheduleRender();
 });
 
 // Button Events
@@ -160,45 +161,57 @@ downloadPngBtn.addEventListener('click', async () => {
 
 // Load Image
 function loadImage(file) {
-  const upload = ++latestUpload;
+  pendingUpload?.cancel();
   fileInput.value = '';
   updateBadge('Processing...', 'processing');
 
-  function fail(message) {
-    if (upload !== latestUpload) return;
-    updateBadge('Upload failed');
-    showNotification(message, 'error');
+  const img = new Image();
+  let url;
+  function release() {
+    img.onload = img.onerror = null;
+    if (url) URL.revokeObjectURL(url);
+    pendingUpload = null;
   }
 
-  const reader = new FileReader();
-  reader.onerror = reader.onabort = () => fail('Could not read the file. Try selecting it again.');
-  reader.onload = () => {
-    if (upload !== latestUpload) return;
-    const img = new Image();
-    img.onerror = () => fail('Could not decode the image. Try a valid PNG or JPEG.');
-    img.onload = () => {
-      if (upload !== latestUpload) return;
-      currentImage = img;
-      showImagePreview(reader.result, file.name);
-      setControlsEnabled(true);
-      generateAscii();
-    };
-    img.src = reader.result;
+  pendingUpload = { cancel: release };
+  img.onerror = () => {
+    release();
+    updateBadge('Upload failed');
+    showNotification('Could not load the image. Try a valid PNG or JPEG.', 'error');
+  };
+  img.onload = () => {
+    release();
+    currentImage = img;
+    showImagePreview(img, file.name);
+    setControlsEnabled(true);
+    scheduleRender();
   };
 
   try {
-    reader.readAsDataURL(file);
+    url = URL.createObjectURL(file);
+    img.src = url;
   } catch {
-    reader.onerror();
+    img.onerror();
   }
 }
 
-// Show image preview in upload zone
-function showImagePreview(src, name) {
-  previewImg.src = src;
+// Reuse the decoded image so the preview never needs to reload the URL.
+function showImagePreview(img, name) {
+  img.id = previewImg.id;
+  img.alt = previewImg.alt;
+  previewImg.replaceWith(img);
+  previewImg = img;
   previewName.textContent = name || 'Pasted image';
   uploadContent.classList.add('hidden');
   imagePreview.classList.add('visible');
+}
+
+function scheduleRender() {
+  if (!currentImage || renderFrame !== null) return;
+  renderFrame = requestAnimationFrame(() => {
+    renderFrame = null;
+    generateAscii();
+  });
 }
 
 function generateAscii() {
@@ -216,7 +229,7 @@ function generateAscii() {
   }
 
   renderPreview(asciiOutput, currentGrid);
-  updateBadge('Generated', 'success');
+  if (!pendingUpload) updateBadge('Generated', 'success');
 }
 
 // Update Badge

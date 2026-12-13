@@ -64,6 +64,8 @@ test('transparent pixels stay blank and partial alpha blends before mapping', ()
 
 test('extreme aspect ratios and inclusive row and character limits', () => {
   assert.deepEqual(dimensions({ width: 4000, height: 50 }, 100), { width: 100, height: 1 });
+  const thumbnail = { width: 200, height: 200, naturalWidth: 800, naturalHeight: 400 };
+  assert.equal(dimensions(thumbnail, 100).height, 25);
   assert.equal(dimensions({ width: 1, height: 50 }, 40).height, 1000);
   assert.equal(dimensions({ width: 1, height: 3 }, 200).height, 300);
   assert.equal(dimensions({ width: 100, height: 101 }, 101).height, 51);
@@ -85,13 +87,13 @@ for (const color of [false, true]) {
   test((color ? 'color' : 'monochrome') + ' exports match the preview', async t => {
     const grid = sample([[0, 128, 255].map(gray), [[220, 100, 40, 128], gray(255), gray(0)]],
       { color, charset: 'blocks' });
-    const nodes = [];
+    let previewDraws;
     const draws = [];
     const downloads = {};
     const ctx = {
       fillRect(...args) {
         assert.equal(this.fillStyle, background);
-        assert.deepEqual(args, [0, 0, 58, 64]);
+        assert.deepEqual(args, previewDraws ? [0, 0, 58, 64] : [0, 0, 18, 24]);
       },
       fillText(text, x, y) {
         draws.push([text, this.fillStyle, x, y]);
@@ -99,11 +101,9 @@ for (const color of [false, true]) {
     };
     const png = new Blob([], { type: 'image/png' });
     const document = {
-      createDocumentFragment: () => ({ appendChild: node => nodes.push(node) }),
-      createTextNode: textContent => ({ textContent }),
       createElement(tag) {
         if (tag === 'span') return { style: {} };
-        if (tag === 'canvas') return { getContext: () => ctx, toBlob: done => done(png) };
+        if (tag === 'canvas') return { style: {}, setAttribute() {}, getContext: () => ctx, toBlob: done => done(png) };
         assert.equal(tag, 'a');
         return { click() { downloads[this.download] = this.href; } };
       }
@@ -120,10 +120,12 @@ for (const color of [false, true]) {
     const output = {
       parentElement: { clientWidth: 400, clientHeight: 400 },
       style: {},
-      replaceChildren() { this.textContent = nodes.map(node => node.textContent).join(''); }
+      querySelector: () => null,
+      replaceChildren(canvas, text) { this.textContent = text.textContent; }
     };
     renderPreview(output, grid);
     assert.equal(output.textContent, '\u2588\u2592 \n\u2593 \u2588\n');
+    previewDraws = draws.splice(0);
     await copyGrid(grid);
     downloadText(grid);
     await downloadPng(grid);
@@ -131,13 +133,38 @@ for (const color of [false, true]) {
     assert.equal(await downloads['ascii-art.txt'].text(), output.textContent);
     assert.equal(downloads['ascii-art.png'], png);
     if (color) {
-      const spans = nodes.filter(node => node.style);
-      assert.equal(spans.length, 6);
-      assert.deepEqual(draws, spans.map((span, i) => [
-        span.textContent, span.style.color, 20 + i % 3 * 6, 20 + Math.floor(i / 3) * 12
-      ]));
+      assert.equal(previewDraws.length, 6);
+      assert.deepEqual(draws, previewDraws.map(([char, rgb, x, y]) => [char, rgb, x + 20, y + 20]));
+      assert.deepEqual(previewDraws.map(draw => draw[1]), grid.colors);
+      assert.equal(previewDraws.map(draw => draw[0]).join(''), grid.lines.join(''));
     } else {
       assert.deepEqual(draws, grid.lines.map((line, i) => [line, foreground, 20, 20 + i * 12]));
     }
   });
 }
+
+test('sampling depends only on source and dimensions and preserves raw alpha', () => {
+  let reads = 0;
+  const ctx = {
+    drawImage() {},
+    getImageData() {
+      reads++;
+      return { data: new Uint8ClampedArray([220, 100, 40, 128, ...gray(0)]) };
+    }
+  };
+  const canvas = { getContext: () => ctx };
+  const image = { width: 1, height: 1 };
+  const settings = { width: 1, charset: 'standard', contrast: 1 };
+  const convert = (source = image, bg = background) =>
+    convertImage(source, settings, canvas, bg, foreground);
+  convert();
+  Object.assign(settings, { contrast: 2, color: true, invert: true, charset: 'simple' });
+  assert.equal(convert().colors[0], 'rgb(120,70,50)');
+  assert.equal(convert(image, 'rgb(0,0,0)').colors[0], 'rgb(110,50,20)');
+  assert.equal(reads, 1);
+  settings.width = 2;
+  convert();
+  assert.equal(reads, 2);
+  convert({ ...image });
+  assert.equal(reads, 3);
+});

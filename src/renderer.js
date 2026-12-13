@@ -2,18 +2,16 @@ import { gridText } from './converter.js';
 
 export function renderPreview(output, grid) {
   if (grid.colors) {
-    const fragment = document.createDocumentFragment();
-    let index = 0;
-    for (const line of grid.lines) {
-      for (const char of line) {
-        const span = document.createElement('span');
-        span.textContent = char;
-        span.style.color = grid.colors[index++];
-        fragment.appendChild(span);
-      }
-      fragment.appendChild(document.createTextNode('\n'));
-    }
-    output.replaceChildren(fragment);
+    const canvas = output.querySelector('canvas') ?? document.createElement('canvas');
+    drawGrid(canvas, grid);
+    canvas.style.width = grid.width * 0.6 + 'em';
+    canvas.style.height = grid.height * 1.2 + 'em';
+    canvas.setAttribute('aria-hidden', 'true');
+
+    // Keep a selectable text layer over the colored glyphs.
+    const text = document.createElement('span');
+    text.textContent = gridText(grid);
+    output.replaceChildren(canvas, text);
   } else {
     output.textContent = gridText(grid);
   }
@@ -32,4 +30,32 @@ export function scaleAsciiOutput(output, grid) {
   const finalFontSize = Math.max(4, Math.min(20, optimalFontSize));
 
   output.style.fontSize = `${finalFontSize}px`;
+}
+
+export function drawGrid(canvas, grid, padding = 0) {
+  const fontSize = 10;
+  const charWidth = fontSize * 0.6;
+  const lineHeight = fontSize * 1.2;
+
+  canvas.width = Math.ceil(grid.width * charWidth) + padding * 2;
+  canvas.height = Math.ceil(grid.height * lineHeight) + padding * 2;
+
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = grid.background;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = `${fontSize}px "JetBrains Mono", "Courier New", monospace`;
+  ctx.textBaseline = 'top';
+
+  ctx.fillStyle = grid.foreground;
+  grid.lines.forEach((line, y) => {
+    const top = padding + y * lineHeight;
+    if (grid.colors) {
+      for (let x = 0; x < grid.width; x++) {
+        ctx.fillStyle = grid.colors[y * grid.width + x];
+        ctx.fillText(line[x], padding + x * charWidth, top);
+      }
+    } else {
+      ctx.fillText(line, padding, top);
+    }
+  });
 }

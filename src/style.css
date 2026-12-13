@@ -592,7 +592,18 @@ body::before {
   box-sizing: border-box;
 }
 
+.ascii-output canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
+.ascii-output span {
+  position: relative;
+  color: transparent;
+}
+
 .ascii-output {
+  position: relative;
   font-family: var(--font-mono);
   line-height: 1.2;
   color: var(--text-primary);
