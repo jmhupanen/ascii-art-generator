@@ -78,7 +78,8 @@ uploadZone.addEventListener('dragover', (e) => {
   uploadZone.classList.add('drag-over');
 });
 
-uploadZone.addEventListener('dragleave', () => {
+uploadZone.addEventListener('dragleave', (e) => {
+  if (uploadZone.contains(e.relatedTarget)) return;
   uploadZone.classList.remove('drag-over');
 });
 

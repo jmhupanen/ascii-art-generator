@@ -18,7 +18,6 @@
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.4);
-  --shadow-glow: 0 0 20px rgba(102, 126, 234, 0.3);
 
   /* Typography */
   --font-primary: 'Inter', system-ui, -apple-system, sans-serif;
@@ -156,6 +155,19 @@ body::before {
 }
 
 /* ===== Upload Section ===== */
+/* The icon and overlay inherit the box's animation on every frame. */
+@property --drag-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --upload-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 .upload-section {
   animation: fadeInUp 0.6s ease;
   min-width: 0;
@@ -170,7 +182,12 @@ body::before {
   padding: var(--spacing-xl);
   text-align: center;
   cursor: pointer;
-  transition: all var(--transition-base);
+  transform: scale(calc(1 + 0.02 * var(--drag-progress)));
+  box-shadow: 0 0 20px rgb(102 126 234 / calc(0.3 * var(--upload-progress)));
+  transition: --upload-progress var(--transition-base),
+              --drag-progress var(--transition-base),
+              background-color var(--transition-base),
+              border-color var(--transition-base);
   position: relative;
   overflow: hidden;
 }
@@ -183,30 +200,20 @@ body::before {
   width: 100%;
   height: 100%;
   background: var(--gradient-primary);
-  opacity: 0;
-  transition: opacity var(--transition-base);
+  opacity: calc(0.05 * (var(--upload-progress) + var(--drag-progress)));
   pointer-events: none;
 }
 
-.upload-zone:hover {
+.upload-zone:is(:hover, .drag-over) {
+  --upload-progress: 1;
   border-color: rgba(102, 126, 234, 0.5);
   background: var(--bg-card-hover);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-glow);
-}
-
-.upload-zone:hover::before {
-  opacity: 0.05;
 }
 
 .upload-zone.drag-over {
   border-color: #667eea;
   background: rgba(102, 126, 234, 0.1);
-  transform: scale(1.02);
-}
-
-.upload-zone.drag-over::before {
-  opacity: 0.1;
+  --drag-progress: 1;
 }
 
 .upload-content {
@@ -226,13 +233,9 @@ body::before {
   width: 64px;
   height: 64px;
   margin: 0 auto var(--spacing-md);
-  color: var(--text-secondary);
-  transition: all var(--transition-base);
-}
-
-.upload-zone:hover .upload-icon {
-  color: #667eea;
-  transform: translateY(-4px);
+  color: color-mix(in srgb, #667eea calc(100% * var(--upload-progress)), var(--text-secondary));
+  /* Keep the text on fixed pixel boundaries during hover. */
+  transform: translateY(calc(-6px * var(--upload-progress)));
 }
 
 .upload-title {
